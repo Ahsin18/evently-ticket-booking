@@ -82,6 +82,8 @@ def delete_event(event_id: int, db: Session = Depends(get_db), user=Depends(admi
     event = db.query(Event).filter_by(id=event_id).first()
     if not event:
         raise HTTPException(404, "Event not found")
+    if db.query(Booking).filter_by(event_id=event_id).first():
+        raise HTTPException(409, "Cannot delete an event that has existing bookings")
     db.delete(event)
     db.commit()
     return {"message": "Event deleted"}
@@ -138,3 +140,4 @@ def book(event_id: int, data: CountIn, db: Session = Depends(get_db), user=Depen
         raise HTTPException(409, "You already have an active booking for this event")
     db.refresh(booking)
     return booking
+

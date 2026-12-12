@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+﻿from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User
@@ -14,11 +15,13 @@ def register(data: Credentials, db: Session = Depends(get_db)):
     email = str(data.email).lower()
     if db.query(User).filter_by(email=email).first():
         raise HTTPException(409, "Email already registered")
-    # First account is admin for convenient local assessment setup only.
-    role = "admin" if db.query(User).count() == 0 else "user"
-    user = User(email=email, password_hash=hash_pw(data.password), role=role)
+    user = User(email=email, password_hash=hash_pw(data.password), role="user")
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Email already registered")
     db.refresh(user)
     return {"access_token": token_for(user.id)}
 

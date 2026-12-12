@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.main import app
 from app.database import Base, get_db
+from seed_admin import seed_admin
 
 
 @pytest.fixture
@@ -24,6 +25,7 @@ def client(tmp_path):
 
     app.dependency_overrides[get_db] = override_db
     with TestClient(app) as test_client:
+        test_client.session_factory = TestingSession
         yield test_client
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
@@ -35,6 +37,14 @@ def register(client, role_first=False):
     email = f"{uuid.uuid4().hex}@example.com"
     response = client.post("/api/auth/register", json={"email": email, "password": "password-123"})
     assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}, email
+
+
+def register_admin(client):
+    email = f"admin-{uuid.uuid4().hex}@example.com"
+    seed_admin(email=email, password="password-123", session_factory=client.session_factory)
+    response = client.post("/api/auth/login", json={"email": email, "password": "password-123"})
+    assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}, email
 
 
@@ -52,7 +62,7 @@ def make_event(client, admin_headers, **changes):
 
 def test_auth_protection_and_roles(client):
     assert client.get("/api/events").status_code == 401
-    admin_headers, email = register(client)
+    admin_headers, email = register_admin(client)
     assert client.get("/api/auth/me", headers=admin_headers).json()["role"] == "admin"
     user_headers, _ = register(client)
     assert client.get("/api/auth/me", headers=user_headers).json()["role"] == "user"
@@ -63,7 +73,7 @@ def test_auth_protection_and_roles(client):
 
 
 def test_event_crud_duplicate_and_search(client):
-    admin, _ = register(client)
+    admin, _ = register_admin(client)
     event = make_event(client, admin)
     duplicate = client.post("/api/events", json={
         "code": event["code"], "name": "Duplicate", "venue": "Elsewhere", "category": "concert",
@@ -79,7 +89,7 @@ def test_event_crud_duplicate_and_search(client):
 
 
 def test_booking_validation_cancel_and_seat_restore(client):
-    admin, _ = register(client)
+    admin, _ = register_admin(client)
     user, _ = register(client)
     other_user, _ = register(client)
     event = make_event(client, admin)
@@ -102,14 +112,14 @@ def test_booking_validation_cancel_and_seat_restore(client):
 
 
 def test_cannot_book_past_event(client):
-    admin, _ = register(client)
+    admin, _ = register_admin(client)
     user, _ = register(client)
     event = make_event(client, admin, starts_at=(datetime.utcnow() - timedelta(days=1)).isoformat())
     assert client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user).status_code == 400
 
 
 def test_duplicate_booking_blocked_until_cancelled(client):
-    admin, _ = register(client)
+    admin, _ = register_admin(client)
     user, _ = register(client)
     event = make_event(client, admin, code="DUP101", seats_available=10)
 
@@ -128,7 +138,7 @@ def test_duplicate_booking_blocked_until_cancelled(client):
 
 
 def test_last_seat_awarded_once_across_users(client):
-    admin, _ = register(client)
+    admin, _ = register_admin(client)
     user_one, _ = register(client)
     user_two, _ = register(client)
     event = make_event(client, admin, code="RACE101", seats_available=1)
@@ -138,3 +148,34 @@ def test_last_seat_awarded_once_across_users(client):
 
     assert res_one.status_code == 201
     assert res_two.status_code == 400
+
+
+def test_first_registered_user_is_not_admin_and_seed_admin_works(client):
+    first_headers, _ = register(client)
+    me_res = client.get("/api/auth/me", headers=first_headers)
+    assert me_res.status_code == 200
+    assert me_res.json()["role"] == "user"
+
+    seed_admin(
+        email="admin123@gmail.com",
+        password="admin 123",
+        session_factory=client.session_factory,
+    )
+    login_res = client.post("/api/auth/login", json={"email": "admin123@gmail.com", "password": "admin 123"})
+    assert login_res.status_code == 200
+    admin_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=admin_headers).json()["role"] == "admin"
+
+
+def test_cannot_delete_event_with_existing_bookings(client):
+    admin, _ = register_admin(client)
+    user, _ = register(client)
+    event = make_event(client, admin, code="DEL409", seats_available=5)
+
+    book_res = client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user)
+    assert book_res.status_code == 201
+
+    del_res = client.delete(f"/api/events/{event['id']}", headers=admin)
+    assert del_res.status_code == 409
+
+
