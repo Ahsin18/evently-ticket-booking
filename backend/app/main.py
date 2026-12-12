@@ -3,9 +3,12 @@
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 
 from .database import Base, engine
@@ -65,26 +68,25 @@ app.include_router(events.router)
 app.include_router(bookings.router)
 
 
-@app.get("/", tags=["Health"])
-def root() -> dict[str, str]:
-    """Return basic API metadata and documentation link."""
-    return {"message": "Event Ticket Booking API", "docs": "/docs"}
-
-
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:
     """Simple health check endpoint for monitoring and deployment verification."""
     return {"status": "ok"}
 
-from pathlib import Path
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
-from pathlib import Path
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+_BASE_DIR = Path(__file__).resolve()
+FRONTEND_DIST = next(
+    (
+        candidate
+        for candidate in (
+            _BASE_DIR.parents[2] / "frontend" / "dist",
+            Path.cwd().parent / "frontend" / "dist",
+            Path.cwd() / "frontend" / "dist",
+        )
+        if candidate.exists()
+    ),
+    _BASE_DIR.parents[2] / "frontend" / "dist",
+)
 
 if FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
