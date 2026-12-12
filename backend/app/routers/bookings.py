@@ -1,8 +1,8 @@
-from datetime import datetime
+﻿from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..database import get_db
-from ..models import Booking
+from ..models import Booking, Event
 from ..schemas import BookingOut
 from ..deps import current_user
 
@@ -25,13 +25,15 @@ def cancel(booking_id: int, db: Session = Depends(get_db), user=Depends(current_
         raise HTTPException(400, "Booking is already cancelled")
     if booking.event.starts_at <= datetime.utcnow():
         raise HTTPException(400, "Event has already started")
-    # Only the request that changes confirmed -> cancelled restores the seats.
     changed = db.query(Booking).filter_by(id=booking_id, status="confirmed").update(
         {Booking.status: "cancelled"}, synchronize_session=False)
     if changed != 1:
         db.rollback()
         raise HTTPException(400, "Booking is already cancelled")
-    booking.event.seats_available += booking.tickets
+    db.query(Event).filter(Event.id == booking.event_id).update(
+        {Event.seats_available: Event.seats_available + booking.tickets},
+        synchronize_session=False,
+    )
     db.commit()
     db.refresh(booking)
     return booking

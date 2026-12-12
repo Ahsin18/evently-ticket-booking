@@ -1,5 +1,6 @@
-from datetime import datetime
+﻿from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from ..database import get_db
@@ -45,7 +46,11 @@ def create(data: EventIn, db: Session = Depends(get_db), user=Depends(admin)):
         raise HTTPException(409, "Event code already exists")
     event = Event(**data.model_dump())
     db.add(event)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Event code already exists")
     db.refresh(event)
     return event
 
@@ -63,7 +68,11 @@ def update_event(event_id: int, data: EventPatch, db: Session = Depends(get_db),
     for key, value in changes.items():
         if value is not None or key in {"cover_image", "banner_image"}:
             setattr(event, key, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Event code already exists")
     db.refresh(event)
     return event
 
@@ -80,13 +89,15 @@ def delete_event(event_id: int, db: Session = Depends(get_db), user=Depends(admi
 
 @router.post("/{event_id}/add-seats", response_model=EventOut)
 def add_seats(event_id: int, data: SeatsIn, db: Session = Depends(get_db), user=Depends(admin)):
-    event = db.query(Event).filter_by(id=event_id).first()
-    if not event:
+    changed = db.query(Event).filter(Event.id == event_id).update(
+        {Event.seats_available: Event.seats_available + data.seats},
+        synchronize_session=False,
+    )
+    if changed != 1:
+        db.rollback()
         raise HTTPException(404, "Event not found")
-    event.seats_available += data.seats
     db.commit()
-    db.refresh(event)
-    return event
+    return db.query(Event).filter_by(id=event_id).first()
 
 
 @router.post("/{event_id}/book", response_model=BookingOut, status_code=201)
@@ -96,7 +107,14 @@ def book(event_id: int, data: CountIn, db: Session = Depends(get_db), user=Depen
         raise HTTPException(404, "Event not found")
     if event.starts_at <= datetime.utcnow():
         raise HTTPException(400, "Past or started events cannot be booked")
-    # One conditional SQL UPDATE prevents two requests from selling the same final seat.
+    existing = db.query(Booking).filter_by(
+        user_id=user.id,
+        event_id=event_id,
+        status="confirmed",
+    ).first()
+    if existing:
+        raise HTTPException(409, "You already have an active booking for this event")
+
     changed = db.query(Event).filter(
         Event.id == event_id,
         Event.starts_at > datetime.utcnow(),
@@ -105,9 +123,18 @@ def book(event_id: int, data: CountIn, db: Session = Depends(get_db), user=Depen
     if changed != 1:
         db.rollback()
         raise HTTPException(400, "Not enough seats available or event has started")
-    booking = Booking(user_id=user.id, event_id=event_id, tickets=data.tickets,
-                      total_price=round(event.price * data.tickets, 2))
+
+    booking = Booking(
+        user_id=user.id,
+        event_id=event_id,
+        tickets=data.tickets,
+        total_price=round(event.price * data.tickets, 2),
+    )
     db.add(booking)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "You already have an active booking for this event")
     db.refresh(booking)
     return booking

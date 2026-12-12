@@ -1,8 +1,8 @@
-"""SQLAlchemy ORM models for users, events, and ticket bookings."""
+﻿"""SQLAlchemy ORM models for users, events, and ticket bookings."""
 
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import relationship
 
 from .database import Base
@@ -64,6 +64,14 @@ class Booking(Base):
     __table_args__ = (
         CheckConstraint("tickets >= 1", name="ck_bookings_tickets_positive"),
         CheckConstraint("total_price >= 0", name="ck_bookings_total_price_non_negative"),
+        Index(
+            "uq_active_user_event_booking",
+            "user_id",
+            "event_id",
+            unique=True,
+            sqlite_where=text("status = 'confirmed'"),
+            postgresql_where=text("status = 'confirmed'"),
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)

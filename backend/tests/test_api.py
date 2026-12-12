@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+﻿from datetime import datetime, timedelta
 import uuid
 import pytest
 from fastapi.testclient import TestClient
@@ -106,3 +106,35 @@ def test_cannot_book_past_event(client):
     user, _ = register(client)
     event = make_event(client, admin, starts_at=(datetime.utcnow() - timedelta(days=1)).isoformat())
     assert client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user).status_code == 400
+
+
+def test_duplicate_booking_blocked_until_cancelled(client):
+    admin, _ = register(client)
+    user, _ = register(client)
+    event = make_event(client, admin, code="DUP101", seats_available=10)
+
+    first = client.post(f"/api/events/{event['id']}/book", json={"tickets": 2}, headers=user)
+    assert first.status_code == 201
+
+    second = client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user)
+    assert second.status_code == 409
+
+    booking_id = first.json()["id"]
+    cancel_res = client.post(f"/api/bookings/{booking_id}/cancel", headers=user)
+    assert cancel_res.status_code == 200
+
+    rebook = client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user)
+    assert rebook.status_code == 201
+
+
+def test_last_seat_awarded_once_across_users(client):
+    admin, _ = register(client)
+    user_one, _ = register(client)
+    user_two, _ = register(client)
+    event = make_event(client, admin, code="RACE101", seats_available=1)
+
+    res_one = client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user_one)
+    res_two = client.post(f"/api/events/{event['id']}/book", json={"tickets": 1}, headers=user_two)
+
+    assert res_one.status_code == 201
+    assert res_two.status_code == 400
