@@ -1,0 +1,16 @@
+Event Ticket Booking System - Backend Test Report
+
+Command: pytest -q
+Result: 5 passed
+Coverage of implemented flows:
+- API root and authentication protection
+- Registration, login, current-user lookup, admin/user roles
+- Event creation, duplicate event-code rejection, update, delete, add seats
+- Event search
+- Ticket quantity validation and insufficient-seat rejection
+- Successful booking and total-price calculation
+- Booking ownership validation
+- Cancellation, seat restoration, and duplicate-cancellation rejection
+- Rejection of bookings for past events
+
+The frontend production build was not run in this environment because npm package installation could not complete (network access unavailable). Run npm install && npm run build in frontend on a machine with npm registry access.
