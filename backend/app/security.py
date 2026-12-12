@@ -9,10 +9,10 @@ import os
 import secrets
 import time
 
-SECRET_KEY: str = os.getenv(
-    "SECRET_KEY",
-    "local-development-key-change-this-before-deployment",
-)
+_raw_secret = os.getenv("SECRET_KEY", "").strip()
+if not _raw_secret:
+    raise RuntimeError("SECRET_KEY environment variable must be set and non-empty.")
+SECRET_KEY: str = _raw_secret
 PBKDF2_ITERATIONS: int = 240_000
 TOKEN_EXPIRE_SECONDS: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_HOURS", "8")) * 3600
 
