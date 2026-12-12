@@ -1677,56 +1677,6 @@ export default function App() {
                   {events.map((event) => {
                     const started = parseApiDate(event.starts_at) <= new Date();
                     const soldOut = event.seats_available < 1;
-                    const eventDate = parseApiDate(event.starts_at);
-
-                    return (
-                      <article
-                        key={event.id}
-                        className={`group rounded-2xl bg-[#14141B] border border-white/10 hover:border-[#E53935]/50 p-3.5 transition ${
-                          viewMode === "list" ? "flex flex-col sm:flex-row items-center gap-5" : ""
-                        }`}
-                      >
-                        <div className={viewMode === "list" ? "w-full sm:w-44 shrink-0" : ""}>
-                          <PosterArtwork event={event} compact={viewMode === "list"} />
-                        </div>
-
-                        <div className="mt-3.5 flex flex-1 flex-col justify-between space-y-3 w-full">
-                          <div className="flex items-start gap-3">
-                            <div className="rounded-lg bg-[#1D1D26] border border-white/10 px-2.5 py-1 text-center shrink-0">
-                              <span className="block font-['Outfit'] text-sm font-extrabold text-[#E53935]">
-                                {eventDate.getDate()}
-                              </span>
-                              <span className="block text-[9px] font-bold uppercase text-zinc-400">
-                                {eventDate.toLocaleString("en-US", { month: "short" })}
-                              </span>
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              <h3 className="truncate font-['Outfit'] text-base font-bold text-white group-hover:text-red-400 transition">
-                                {event.name}
-                              </h3>
-                              <p className="truncate text-xs text-zinc-400">{event.venue}</p>
-                              <p className="mt-0.5 text-[11px] font-semibold text-zinc-300">
-                                {formatMoney(event.price)} Onwards
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 pt-1">
-                            <button
-                              disabled={started || soldOut}
-                              onClick={() => openBookingStudio(event)}
-                              className="w-full rounded-xl bg-[#E53935] hover:bg-[#d32f2f] disabled:bg-zinc-800 disabled:text-zinc-500 py-2.5 text-xs font-semibold text-white transition cursor-pointer disabled:cursor-not-allowed"
-                            >
-                              {started ? "Started" : soldOut ? "Sold Out" : "Select Seats & Book"}
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}{events.map((event) => {
-                    const started = parseApiDate(event.starts_at) <= new Date();
-                    const soldOut = event.seats_available < 1;
                     const alreadyBooked = bookedEventIds.has(event.id);
                     const eventDate = parseApiDate(event.starts_at);
 
